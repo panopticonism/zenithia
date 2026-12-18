@@ -1,25 +1,24 @@
 import bcrypt from "bcrypt";
 import type { Request, Response } from "express";
-import jwt from "jsonwebtoken";
 import z from "zod";
 import { bodyValidation } from "./middleware/bodyValidation";
 import User from "./models/User";
 import { validateRecaptcha } from "./recaptcha";
+import { createSession } from "./session";
 
 const loginSchema = z.object({
   username: z.string().email(),
   password: z.string().min(1),
-  recaptchaToken: z.string().optional(),
-  isAllowedToLogIn: z.boolean().optional(),
+  recaptchaToken: z.string().min(1),
 });
 
 export const login = [
   bodyValidation(loginSchema),
   async (req: Request, res: Response): Promise<void> => {
-    const { username, password, recaptchaToken, isAllowedToLogIn } = req.body;
+    const { username, password, recaptchaToken } = req.body;
     const isHuman = await validateRecaptcha(recaptchaToken);
 
-    if (!isHuman && !isAllowedToLogIn) {
+    if (!isHuman) {
       res.status(400).json({ message: "Validation failed." });
       return;
     }
@@ -34,16 +33,7 @@ export const login = [
           user.dataValues.password
         );
         if (isPasswordCorrect) {
-          const token: string = jwt.sign(
-            { id: user.dataValues.id, user: username },
-            process.env.JWT_TOKEN_KEY as string,
-            {
-              expiresIn: "24h",
-            }
-          );
-          res
-            .status(200)
-            .json({ id: user.dataValues.id, email: username, token });
+          res.status(200).json(createSession(user.dataValues.id, username));
         } else {
           res
             .status(401)

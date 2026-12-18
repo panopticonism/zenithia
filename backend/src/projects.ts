@@ -1,8 +1,8 @@
 import type { Request, Response } from "express";
-import { userToken } from "./middleware/auth";
 import Client from "./models/Client";
 import Project from "./models/Project";
 import TimeTracker from "./models/TimeTracker";
+import { canLinkTo, editableFields, isOwnedBy } from "./ownership";
 
 export const getProjects = async (
   req: Request,
@@ -11,7 +11,7 @@ export const getProjects = async (
   const attributes = req.query.attributes as string[];
   try {
     const projects = await Project.findAll({
-      where: { user_id: userToken.id },
+      where: { user_id: req.userId },
       include: !attributes
         ? [
             {
@@ -44,9 +44,13 @@ export const postProject = async (
   const { body } = req;
 
   try {
+    if (!(await canLinkTo(Client, body.client_id, req.userId))) {
+      res.status(400).json({ message: "Client not found." });
+      return;
+    }
     const project = await Project.create({
       ...body,
-      user_id: userToken.id,
+      user_id: req.userId,
     });
 
     res.status(201).json({ project });
@@ -64,8 +68,16 @@ export const updateProjects = async (
   const { body, params } = req;
 
   try {
-    await Project.update(body, {
-      where: { id: params.id },
+    if (!(await isOwnedBy(Project, params.id, req.userId))) {
+      res.status(404).json({ message: "Project not found." });
+      return;
+    }
+    if (!(await canLinkTo(Client, body.client_id, req.userId))) {
+      res.status(400).json({ message: "Client not found." });
+      return;
+    }
+    await Project.update(editableFields(body), {
+      where: { id: params.id, user_id: req.userId },
     });
     res.status(200).send(`Project with id: ${params.id} has been updated.`);
   } catch (error) {
@@ -83,8 +95,12 @@ export const deleteProject = async (
 
   try {
     const deleted = await Project.destroy({
-      where: { id: params.id },
+      where: { id: params.id, user_id: req.userId },
     });
+    if (!deleted) {
+      res.status(404).json({ message: "Project not found." });
+      return;
+    }
     res.status(200).send(`Project with id: ${params.id} has been deleted.`);
   } catch (error) {
     res

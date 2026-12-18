@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
-import { userToken } from "./middleware/auth";
 import Calendar from "./models/Calendar";
+import { editableFields, isOwnedBy } from "./ownership";
 
 export const getCalendar = async (
   req: Request,
@@ -8,7 +8,7 @@ export const getCalendar = async (
 ): Promise<void> => {
   try {
     const calendars = await Calendar.findAll({
-      where: { user_id: userToken.id },
+      where: { user_id: req.userId },
       attributes: ["id", "title", "start", "end", "created_at"],
     });
     res.status(200).json(calendars);
@@ -25,8 +25,12 @@ export const updateCalendar = async (
 ): Promise<void> => {
   const { body, params } = req;
   try {
-    await Calendar.update(body, {
-      where: { id: params.id },
+    if (!(await isOwnedBy(Calendar, params.id, req.userId))) {
+      res.status(404).json({ message: "Calendar entry not found." });
+      return;
+    }
+    await Calendar.update(editableFields(body), {
+      where: { id: params.id, user_id: req.userId },
     });
     res.status(200).send(`Calendar with id: ${params.id} has been modified`);
   } catch (error) {
@@ -42,9 +46,13 @@ export const deleteCalendar = async (
 ): Promise<void> => {
   const { params } = req;
   try {
-    await Calendar.destroy({
-      where: { id: params.id },
+    const deleted = await Calendar.destroy({
+      where: { id: params.id, user_id: req.userId },
     });
+    if (!deleted) {
+      res.status(404).json({ message: "Calendar entry not found." });
+      return;
+    }
     res
       .status(200)
       .send(`Calendar entry with id: ${params.id} has been deleted.`);
@@ -63,7 +71,7 @@ export const postCalendar = async (
   try {
     await Calendar.create({
       ...body,
-      user_id: userToken.id,
+      user_id: req.userId,
     });
     res.status(200).send(`Calendar event added successfully.`);
   } catch (error) {

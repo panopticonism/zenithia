@@ -1,10 +1,12 @@
 export const validateRecaptcha = async (token: string): Promise<boolean> => {
-  const recaptchaSecretKey = process.env.RECAPTCHA_SECRET_KEY;
-
   const recaptchaResponse = await fetch(
-    `https://www.google.com/recaptcha/api/siteverify?secret=${recaptchaSecretKey}&response=${token}`,
+    "https://www.google.com/recaptcha/api/siteverify",
     {
       method: "POST",
+      body: new URLSearchParams({
+        secret: process.env.RECAPTCHA_SECRET_KEY || "",
+        response: token,
+      }),
     }
   );
 

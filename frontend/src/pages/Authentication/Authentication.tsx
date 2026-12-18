@@ -65,48 +65,21 @@ const Authentication = () => {
         return;
       }
 
-      const loginUser = async ({
-        isAllowedToLogIn
-      }: {
-        isAllowedToLogIn: boolean;
-      }) => {
-        await postLoginUser({
-          username,
-          password,
-          isAllowedToLogIn,
-          recaptchaToken
-        })
-          .then((data) => {
-            setUser({
-              id: data.id,
-              username: data.email.split("@")[0],
-              token: data.token
-            });
-            setIsLoading(false);
-          })
-          .catch((error) => {
-            toast.error(String(error));
-            setIsLoading(false);
+      const credentials = { username, password, recaptchaToken };
+
+      return (isSignup ? signupUser(credentials) : postLoginUser(credentials))
+        .then((data) => {
+          if (isSignup) {
+            toast.success("Your account has been created.");
+          }
+          setUser({
+            id: data.id,
+            username: data.email.split("@")[0],
+            token: data.token
           });
-      };
-
-      if (!isSignup) {
-        return loginUser({ isAllowedToLogIn: false });
-      }
-
-      return signupUser({
-        username,
-        password,
-        recaptchaToken
-      })
-        .then(() => {
-          toast.success("Your account has been created.");
-          loginUser({ isAllowedToLogIn: true });
         })
-        .catch((error) => {
-          toast.error(String(error));
-          setIsLoading(false);
-        });
+        .catch((error) => toast.error(String(error)))
+        .finally(() => setIsLoading(false));
     },
     [username, password, isSignup, setUser]
   );
