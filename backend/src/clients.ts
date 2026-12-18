@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
-import { userToken } from "./middleware/auth";
 import Client from "./models/Client";
+import { editableFields, isOwnedBy } from "./ownership";
 
 export const getClients = async (
   req: Request,
@@ -8,7 +8,7 @@ export const getClients = async (
 ): Promise<void> => {
   try {
     const clients = await Client.findAll({
-      where: { user_id: userToken.id },
+      where: { user_id: req.userId },
       attributes: [
         "id",
         "name",
@@ -38,7 +38,7 @@ export const postClient = async (
   try {
     await Client.create({
       ...body,
-      user_id: userToken.id,
+      user_id: req.userId,
     });
     res.status(200).send(`Client added successfully.`);
   } catch (error) {
@@ -54,8 +54,12 @@ export const updateClient = async (
 ): Promise<void> => {
   const { body, params } = req;
   try {
-    await Client.update(body, {
-      where: { id: params.id },
+    if (!(await isOwnedBy(Client, params.id, req.userId))) {
+      res.status(404).json({ message: "Client not found." });
+      return;
+    }
+    await Client.update(editableFields(body), {
+      where: { id: params.id, user_id: req.userId },
     });
     res.status(200).send(`Client with id: ${params.id} has been updated.`);
   } catch (error) {
@@ -71,9 +75,13 @@ export const deleteClient = async (
 ): Promise<void> => {
   const { params } = req;
   try {
-    await Client.destroy({
-      where: { id: params.id },
+    const deleted = await Client.destroy({
+      where: { id: params.id, user_id: req.userId },
     });
+    if (!deleted) {
+      res.status(404).json({ message: "Client not found." });
+      return;
+    }
     res.status(200).send(`Client with id: ${params.id} has been deleted.`);
   } catch (error) {
     res

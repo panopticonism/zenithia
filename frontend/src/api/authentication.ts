@@ -15,7 +15,7 @@ type UserResponse = {
 };
 
 export const postLoginUser = async (
-  credentials: User & { isAllowedToLogIn: boolean }
+  credentials: User
 ): Promise<UserResponse> => {
   const path = "/api/login";
 
@@ -28,9 +28,7 @@ export const postLoginUser = async (
   }
 };
 
-export const signupUser = async (
-  credentials: User
-): Promise<{ username: string; token: string }> => {
+export const signupUser = async (credentials: User): Promise<UserResponse> => {
   const path = "/api/signup";
 
   try {

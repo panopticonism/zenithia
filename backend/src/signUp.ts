@@ -4,6 +4,7 @@ import z from "zod";
 import { bodyValidation } from "./middleware/bodyValidation";
 import User from "./models/User";
 import { validateRecaptcha } from "./recaptcha";
+import { createSession } from "./session";
 
 const signUpSchema = z.object({
   username: z.string().email(),
@@ -30,8 +31,13 @@ export const signUp = [
         });
       } else {
         const hashedPassword = await bcrypt.hash(password, 10);
-        const newUser = await User.create({ email: username, hashedPassword });
-        res.status(200).json({ email: newUser.email });
+        const newUser = await User.create({
+          email: username,
+          password: hashedPassword,
+        });
+        res
+          .status(200)
+          .json(createSession(newUser.dataValues.id, username));
       }
     } catch (err) {
       res.status(500).json({ message: "Internal server error." });

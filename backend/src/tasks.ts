@@ -1,12 +1,12 @@
 import type { Request, Response } from "express";
-import { userToken } from "./middleware/auth";
 import Project from "./models/Project";
 import Task from "./models/Task";
+import { canLinkTo, editableFields, isOwnedBy } from "./ownership";
 
 export const getTasks = async (req: Request, res: Response): Promise<void> => {
   try {
     const tasks = await Task.findAll({
-      where: { user_id: userToken.id },
+      where: { user_id: req.userId },
       include: [
         {
           model: Project,
@@ -27,7 +27,11 @@ export const postTask = async (req: Request, res: Response): Promise<void> => {
   const { body } = req;
 
   try {
-    await Task.create({ ...body, user_id: userToken.id });
+    if (!(await canLinkTo(Project, body.project_id, req.userId))) {
+      res.status(400).json({ message: "Project not found." });
+      return;
+    }
+    await Task.create({ ...body, user_id: req.userId });
     res.status(200).send(`Task added successfully.`);
   } catch (error) {
     res
@@ -43,7 +47,17 @@ export const updateTask = async (
   const { body, params } = req;
 
   try {
-    await Task.update({ ...body }, { where: { id: params.id } });
+    if (!(await isOwnedBy(Task, params.id, req.userId))) {
+      res.status(404).json({ message: "Task not found." });
+      return;
+    }
+    if (!(await canLinkTo(Project, body.project_id, req.userId))) {
+      res.status(400).json({ message: "Project not found." });
+      return;
+    }
+    await Task.update(editableFields(body), {
+      where: { id: params.id, user_id: req.userId },
+    });
     res.status(200).send(`Task with id: ${params.id} has been updated.`);
   } catch (error) {
     res
@@ -59,7 +73,13 @@ export const deleteTask = async (
   const { params } = req;
 
   try {
-    await Task.destroy({ where: { id: params.id } });
+    const deleted = await Task.destroy({
+      where: { id: params.id, user_id: req.userId },
+    });
+    if (!deleted) {
+      res.status(404).json({ message: "Task not found." });
+      return;
+    }
     res.status(200).send(`Task with id: ${params.id} has been deleted.`);
   } catch (error) {
     res
